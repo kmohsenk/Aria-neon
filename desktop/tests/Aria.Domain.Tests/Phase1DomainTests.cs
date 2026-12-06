@@ -44,11 +44,13 @@ public sealed class LicensingTests
 {
     private static readonly HardwareComponents MachineHw = new(
         HardwareFingerprintProvider.HashComponent("MB", "MB-123"),
+        HardwareFingerprintProvider.HashComponent("BIOS", "BIOS-999"),
         HardwareFingerprintProvider.HashComponent("CPU", "CPU-456"),
-        HardwareFingerprintProvider.HashComponent("DSK", "DISK-789"));
+        HardwareFingerprintProvider.HashComponent("DSK", "DISK-789"),
+        HardwareFingerprintProvider.HashComponent("GUID", "WIN-GUID-ABC"));
 
     [Fact]
-    public void Ed25519License_ValidSignatureAndTwoOfThreeHardwareMatch_Succeeds()
+    public void Ed25519License_Strict5FactorHardwareBinding_RejectsEvenSingleComponentChange()
     {
         var (priv, pub) = LicenseVerifier.GenerateKeyPair();
         var verifier = new LicenseVerifier(pub);
@@ -69,13 +71,12 @@ public sealed class LicensingTests
         validRes.State.Should().Be(LicenseValidationState.Valid);
         validRes.AllowsWriteOperations.Should().BeTrue();
 
-        // Replace SSD (2 of 3 still match) -> still valid
-        var upgradedDiskHw = MachineHw with { DiskHash = HardwareFingerprintProvider.HashComponent("DSK", "NEW-SSD") };
-        verifier.Verify(blob, upgradedDiskHw, now).State.Should().Be(LicenseValidationState.Valid);
+        // Even copying disk or cloning VM (single component changed) -> strictly rejected!
+        var clonedPc = MachineHw with { MachineGuidHash = HardwareFingerprintProvider.HashComponent("GUID", "CLONED-PC") };
+        verifier.Verify(blob, clonedPc, now).State.Should().Be(LicenseValidationState.HardwareMismatch);
 
-        // Replace motherboard + disk (only 1 of 3 matches) -> hardware mismatch
-        var differentPc = upgradedDiskHw with { MotherboardHash = HardwareFingerprintProvider.HashComponent("MB", "OTHER-MB") };
-        verifier.Verify(blob, differentPc, now).State.Should().Be(LicenseValidationState.HardwareMismatch);
+        var swappedDisk = MachineHw with { DiskHash = HardwareFingerprintProvider.HashComponent("DSK", "OTHER-DISK") };
+        verifier.Verify(blob, swappedDisk, now).State.Should().Be(LicenseValidationState.HardwareMismatch);
     }
 
     [Fact]

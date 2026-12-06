@@ -21,6 +21,7 @@ public sealed class LicenseGuardService(
     AriaDbContext db,
     IHardwareFingerprintProvider fingerprintProvider,
     LicenseVerifier verifier,
+    ISecretProtector secretProtector,
     IBusinessClock clock,
     IAuditLogger auditLogger,
     IMemoryCache cache,
@@ -34,10 +35,61 @@ public sealed class LicenseGuardService(
         if (cache.TryGetValue(CacheKey, out LicenseVerificationResult? cached) && cached is not null)
             return cached;
 
-        var state = await db.LicenseStates.AsNoTracking().FirstOrDefaultAsync(x => x.Id == 1, ct);
+        var state = await db.LicenseStates.FirstOrDefaultAsync(x => x.Id == 1, ct);
         var now = clock.UtcNow;
-        var result = verifier.Verify(state?.SignedBlob, fingerprintProvider.GetComponents(), now);
 
+        // 1. Anti-clock-tampering check: if Windows clock rolled backwards > 1 hour, lock immediately
+        if (state is not null)
+        {
+            if (state.ClockTamperDetected || now < state.LastSeenUtc - TimeSpan.FromHours(1))
+            {
+                if (!state.ClockTamperDetected)
+                {
+                    state.ClockTamperDetected = true;
+                    await db.SaveChangesAsync(ct);
+                    await auditLogger.LogAsync("LICENSE_CLOCK_TAMPER_DETECTED", "LicenseState", "1",
+                        new { state.LastSeenUtc }, new { currentUtc = now }, ct: ct);
+                }
+
+                var tampered = new LicenseVerificationResult(
+                    LicenseValidationState.ClockTampered,
+                    null,
+                    "تغییر غیرمجاز ساعت سیستم شناسایی شد. نرم‌افزار تا اصلاح ساعت و تایید مجدد قفل شده است.");
+                cache.Set(CacheKey, tampered, TimeSpan.FromMinutes(1));
+                return tampered;
+            }
+
+            if (now > state.LastSeenUtc + TimeSpan.FromMinutes(15))
+            {
+                state.LastSeenUtc = now;
+                await db.SaveChangesAsync(ct);
+            }
+        }
+
+        // 2. Decrypt DPAPI-bound machine copy (if DB was copied to another PC, DPAPI Unprotect fails!)
+        string? rawBlob = null;
+        if (!string.IsNullOrWhiteSpace(state?.SignedBlob))
+        {
+            try
+            {
+                rawBlob = state.SignedBlob.StartsWith("dpapi:", StringComparison.Ordinal) ||
+                          state.SignedBlob.StartsWith("aesgcm:", StringComparison.Ordinal)
+                    ? secretProtector.Unprotect(state.SignedBlob)
+                    : state.SignedBlob;
+            }
+            catch
+            {
+                var copyBlocked = new LicenseVerificationResult(
+                    LicenseValidationState.HardwareMismatch,
+                    null,
+                    "لایسنس رمزنگاری‌شده متعلق به این ویندوز نیست (انتقال غیرمجاز دیتابیس مسدود شد).");
+                cache.Set(CacheKey, copyBlocked, TimeSpan.FromMinutes(1));
+                return copyBlocked;
+            }
+        }
+
+        // 3. Verify Ed25519 signature + strict 5-of-5 hardware match + expiry
+        var result = verifier.Verify(rawBlob, fingerprintProvider.GetComponents(), now);
         cache.Set(CacheKey, result, TimeSpan.FromMinutes(1));
         return result;
     }
@@ -74,7 +126,8 @@ public sealed class LicenseGuardService(
             db.LicenseStates.Add(state);
         }
 
-        state.SignedBlob = signedBlob.Trim();
+        // Protect the signed license blob with machine-scoped Windows DPAPI so copying DB to another PC cannot decrypt it!
+        state.SignedBlob = secretProtector.Protect(signedBlob.Trim());
         state.HardwareFingerprint = fingerprintProvider.GetFormattedFingerprint();
         state.ActivatedAt = clock.UtcNow;
         state.LastSeenUtc = clock.UtcNow;
@@ -116,10 +169,7 @@ public sealed class LicenseGuardService(
         }
         catch (Exception ex)
         {
-            throw new AriaDomainException(
-                "CLOUD_UNREACHABLE",
-                $"اتصال به سرور لایسنس برقرار نشد: {ex.Message}",
-                503);
+            throw new AriaDomainException("CLOUD_UNREACHABLE", $"اتصال به سرور لایسنس برقرار نشد: {ex.Message}", 503);
         }
 
         if (!response.IsSuccessStatusCode)

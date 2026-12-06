@@ -35,9 +35,14 @@ public static class InfrastructureServiceCollectionExtensions
         configuration.GetSection("License").Bind(licenseOptions);
         services.AddSingleton(licenseOptions);
 
-        var pubKey = string.IsNullOrWhiteSpace(licenseOptions.PublicKeyBase64)
-            ? DefaultPublicKeyBytes
-            : Convert.FromBase64String(licenseOptions.PublicKeyBase64);
+        // Security: in Release/Production, ignore appsettings PublicKeyBase64 so users cannot swap the public key!
+        var allowConfigKeyOverride =
+            string.Equals(Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"), "Development", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(Environment.GetEnvironmentVariable("ARIA_ALLOW_TEST_KEY"), "true", StringComparison.OrdinalIgnoreCase);
+
+        var pubKey = allowConfigKeyOverride && !string.IsNullOrWhiteSpace(licenseOptions.PublicKeyBase64)
+            ? Convert.FromBase64String(licenseOptions.PublicKeyBase64)
+            : DefaultPublicKeyBytes;
 
         services.AddMemoryCache();
         services.AddHttpClient("AriaCloud", c => c.Timeout = TimeSpan.FromSeconds(15));

@@ -22,7 +22,8 @@ public sealed class Phase4And5IntegrationTests(AriaServerFactory factory) : ICla
         var auth = (await loginResp.Content.ReadFromJsonAsync<AuthResponse>())!;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
 
-        // 1. Optional HR & Purchasing blocked before license activation
+        // 1. Activate Core-only license -> Optional HR & Purchasing return 403 MODULE_DISABLED
+        await factory.ActivateLicenseAsync(client, [LicenseFeature.Core]);
         (await client.GetAsync("/api/hr/employees")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await client.GetAsync("/api/purchasing/suppliers")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 

@@ -20,6 +20,7 @@ public sealed class PosDriverIntegrationTests(AriaServerFactory factory) : IClas
         loginResp.EnsureSuccessStatusCode();
         var auth = (await loginResp.Content.ReadFromJsonAsync<AuthResponse>())!;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
+        await factory.ActivateLicenseAsync(client, [Aria.Licensing.LicenseFeature.Core]);
 
         // 1. Endpoint lists all 15 Iranian PSPs and confirms every DLL exists in POS Driver/
         var providersResp = await client.GetAsync("/api/pos-terminals/providers");

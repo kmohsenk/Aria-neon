@@ -38,7 +38,8 @@ public enum LicenseValidationState
     Expired = 4,
     InvalidSignature = 5,
     HardwareMismatch = 6,
-    InvalidFormat = 7
+    InvalidFormat = 7,
+    ClockTampered = 8
 }
 
 public sealed record LicenseVerificationResult(

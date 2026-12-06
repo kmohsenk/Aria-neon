@@ -104,12 +104,12 @@ public sealed class LicenseVerifier
                 "اطلاعات داخل لایسنس خالی است.");
         }
 
-        if (!HardwareFingerprintProvider.MatchesHardware(payload.HwHashes, currentHardware))
+        if (!HardwareFingerprintProvider.MatchesHardwareStrict(payload.HwHashes, currentHardware))
         {
             return new LicenseVerificationResult(
                 LicenseValidationState.HardwareMismatch,
                 payload,
-                "این لایسنس متعلق به این سیستم نیست.");
+                "این لایسنس متعلق به این سیستم نیست (کپی غیرمجاز روی سیستم دیگر مسدود شد).");
         }
 
         if (payload.ExpiresAt.HasValue)

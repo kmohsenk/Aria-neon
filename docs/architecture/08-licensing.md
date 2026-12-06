@@ -16,12 +16,15 @@ Aria is a commercial Windows software sold with **modular licensing** bound to t
 ## 2. Hardware Fingerprint (`HardwareFingerprint`)
 
 Generated deterministically by `Aria.Licensing.HardwareFingerprintProvider` on Windows:
-- Collects stable identifiers via WMI/CIM:
+- Collects 5 strict machine identifiers via WMI/CIM + Windows Registry:
   1. Motherboard serial / UUID (`Win32_ComputerSystemProduct.UUID`)
-  2. CPU ProcessorId (`Win32_Processor.ProcessorId`)
-  3. Primary OS disk volume serial (`Win32_DiskDrive.SerialNumber`)
-- Normalizes, concatenates with salt, hashes with **SHA-256**, and encodes the first 16 bytes in Crockford Base32 formatted as `XXXX-XXXX-XXXX-XXXX-XXXX-XXXX` (easy to read over the phone for offline activation).
-- **Tolerance rule:** To prevent false lockouts if a user replaces a single component (e.g., upgrades SSD), the license payload stores hashes of the 3 individual components; verification passes if **at least 2 of 3 components match** (full match preferred).
+  2. BIOS SerialNumber (`Win32_BIOS.SerialNumber`)
+  3. CPU ProcessorId (`Win32_Processor.ProcessorId`)
+  4. Primary OS disk volume serial (`Win32_DiskDrive.SerialNumber`)
+  5. Windows `MachineGuid` (`HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid`)
+- **Strict Anti-Copy Rule (5-of-5 Exact Match):** ALL 5 hardware hashes MUST match the current machine — zero tolerance for copying the software, cloning a VM, or restoring the database onto another PC.
+- **DPAPI Machine-Bound Storage:** The signed license blob is additionally encrypted with Windows DPAPI (`DataProtectionScope.LocalMachine`) inside `license_state` so copying the PostgreSQL database to another PC fails decryption immediately.
+- **Global API Gate (`LicenseEnforcementMiddleware`):** Every `/api/*` business endpoint is blocked with `HTTP 402` unless a valid, machine-matched, non-tampered license is active. In Production builds, the Ed25519 public key is strictly compiled-in and cannot be overridden via `appsettings.json`.
 
 ---
 

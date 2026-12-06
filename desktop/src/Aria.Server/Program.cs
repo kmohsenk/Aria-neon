@@ -65,6 +65,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<LicenseEnforcementMiddleware>();
 
 app.MapHub<Aria.Server.Hubs.PosHub>("/hubs/pos");
 app.MapPhase1Endpoints();

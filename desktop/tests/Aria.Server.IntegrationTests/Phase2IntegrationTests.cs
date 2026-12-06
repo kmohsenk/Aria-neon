@@ -18,6 +18,7 @@ public sealed class Phase2IntegrationTests(AriaServerFactory factory) : IClassFi
         loginResp.EnsureSuccessStatusCode();
         var auth = (await loginResp.Content.ReadFromJsonAsync<AuthResponse>())!;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
+        await factory.ActivateLicenseAsync(client, [Aria.Licensing.LicenseFeature.Core]);
 
         // 1. Setup kitchen stations, category, items & combo
         var kitchenStation = await PostAndRead<KitchenStationDto>(client, "/api/menu/stations", new UpsertKitchenStationRequest("آشپزخانه", null, 1));

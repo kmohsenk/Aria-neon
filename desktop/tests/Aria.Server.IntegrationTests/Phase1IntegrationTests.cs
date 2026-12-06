@@ -29,8 +29,29 @@ public sealed class AriaServerFactory : WebApplicationFactory<Program>, IAsyncLi
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        Environment.SetEnvironmentVariable("ARIA_ALLOW_TEST_KEY", "true");
         builder.UseSetting("ConnectionStrings:DefaultConnection", _postgres.GetConnectionString());
         builder.UseSetting("License:PublicKeyBase64", Convert.ToBase64String(TestLicenseKeyPair.PublicKey));
+    }
+
+    public async Task ActivateLicenseAsync(HttpClient client, IReadOnlyList<string> modules)
+    {
+        using var scope = Services.CreateScope();
+        var hwProvider = scope.ServiceProvider.GetRequiredService<IHardwareFingerprintProvider>();
+        var signedBlob = LicenseVerifier.SignPayload(
+            new LicensePayload(
+                Guid.NewGuid().ToString(),
+                "رستوران آزمایشی آریا",
+                "COMMERCIAL",
+                hwProvider.GetComponents().AsList(),
+                modules,
+                DateTimeOffset.UtcNow,
+                null,
+                5),
+            TestLicenseKeyPair.PrivateKey);
+
+        var resp = await client.PostAsJsonAsync("/api/licensing/activate-offline", new ActivateOfflineLicenseRequest(signedBlob));
+        resp.EnsureSuccessStatusCode();
     }
 
     public async Task InitializeAsync() => await _postgres.StartAsync();
@@ -57,30 +78,29 @@ public sealed class Phase1IntegrationTests(AriaServerFactory factory) : IClassFi
 
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
 
-        // 3. Before activation, gated Inventory module returns 403 MODULE_DISABLED
+        // 3. STRICT ANTI-COPY: Before activation, ALL business APIs return 402 PaymentRequired!
+        var blockedOrder = await client.GetAsync("/api/orders/active");
+        blockedOrder.StatusCode.Should().Be(HttpStatusCode.PaymentRequired);
+
+        // Copying a license signed for ANOTHER PC is strictly rejected (400 INVALID_LICENSE)
+        var foreignBlob = LicenseVerifier.SignPayload(
+            new LicensePayload(
+                Guid.NewGuid().ToString(), "سیستم دیگر", "COMMERCIAL",
+                ["mb_other", "bios_other", "cpu_other", "disk_other", "guid_other"],
+                [LicenseFeature.Core], DateTimeOffset.UtcNow, null, 5),
+            factory.TestLicenseKeyPair.PrivateKey);
+        var foreignAct = await client.PostAsJsonAsync("/api/licensing/activate-offline", new ActivateOfflineLicenseRequest(foreignBlob));
+        foreignAct.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // Activate Core-only license -> core works, but Inventory returns 403 MODULE_DISABLED
+        await factory.ActivateLicenseAsync(client, [LicenseFeature.Core]);
         var invBefore = await client.GetAsync("/api/inventory/ping");
         invBefore.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         var invErr = await invBefore.Content.ReadFromJsonAsync<ApiErrorEnvelope>();
         invErr!.Code.Should().Be("MODULE_DISABLED");
 
-        // 4. Offline Ed25519 license activation unlocks Inventory immediately
-        using var scope = factory.Services.CreateScope();
-        var hwProvider = scope.ServiceProvider.GetRequiredService<IHardwareFingerprintProvider>();
-        var signedBlob = LicenseVerifier.SignPayload(
-            new LicensePayload(
-                Guid.NewGuid().ToString(),
-                "رستوران آزمایشی آریا",
-                "COMMERCIAL",
-                hwProvider.GetComponents().AsList(),
-                [LicenseFeature.Core, LicenseFeature.Inventory],
-                DateTimeOffset.UtcNow,
-                null,
-                5),
-            factory.TestLicenseKeyPair.PrivateKey);
-
-        var actResp = await client.PostAsJsonAsync("/api/licensing/activate-offline", new ActivateOfflineLicenseRequest(signedBlob));
-        actResp.StatusCode.Should().Be(HttpStatusCode.OK);
-
+        // 4. Upgrade offline Ed25519 license to include Inventory -> unlocks immediately
+        await factory.ActivateLicenseAsync(client, [LicenseFeature.Core, LicenseFeature.Inventory]);
         var invAfter = await client.GetAsync("/api/inventory/ping");
         invAfter.StatusCode.Should().Be(HttpStatusCode.OK);
 

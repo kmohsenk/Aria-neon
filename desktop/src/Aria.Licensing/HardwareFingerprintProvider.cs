@@ -4,12 +4,17 @@ using System.Text;
 
 namespace Aria.Licensing;
 
+/// <summary>
+/// Strict 5-factor hardware fingerprint bound to motherboard, BIOS, CPU, OS disk, and Windows MachineGuid.
+/// </summary>
 public sealed record HardwareComponents(
     string MotherboardHash,
+    string BiosHash,
     string CpuHash,
-    string DiskHash)
+    string DiskHash,
+    string MachineGuidHash)
 {
-    public IReadOnlyList<string> AsList() => [MotherboardHash, CpuHash, DiskHash];
+    public IReadOnlyList<string> AsList() => [MotherboardHash, BiosHash, CpuHash, DiskHash, MachineGuidHash];
 }
 
 public interface IHardwareFingerprintProvider
@@ -21,7 +26,7 @@ public interface IHardwareFingerprintProvider
 
 public sealed class HardwareFingerprintProvider : IHardwareFingerprintProvider
 {
-    private const string Salt = "ARIA-HW-FP-V1:";
+    private const string Salt = "ARIA-STRICT-HW-FP-V2:";
     private const string CrockfordAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
     public HardwareComponents GetComponents()
@@ -29,42 +34,63 @@ public sealed class HardwareFingerprintProvider : IHardwareFingerprintProvider
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
             var mb = QueryWmiWindows("Win32_ComputerSystemProduct", "UUID") ?? Environment.MachineName;
+            var bios = QueryWmiWindows("Win32_BIOS", "SerialNumber") ?? Environment.MachineName;
             var cpu = QueryWmiWindows("Win32_Processor", "ProcessorId") ?? Environment.ProcessorCount.ToString();
             var disk = QueryWmiWindows("Win32_DiskDrive", "SerialNumber") ?? Environment.OSVersion.VersionString;
-            return new HardwareComponents(HashComponent("MB", mb), HashComponent("CPU", cpu), HashComponent("DSK", disk));
+            var guid = ReadWindowsMachineGuid() ?? Environment.MachineName;
+            return new HardwareComponents(
+                HashComponent("MB", mb),
+                HashComponent("BIOS", bios),
+                HashComponent("CPU", cpu),
+                HashComponent("DSK", disk),
+                HashComponent("GUID", guid));
         }
 
         // Deterministic fallback for non-Windows dev/CI environments
         var host = Environment.MachineName;
         var os = Environment.OSVersion.Platform.ToString();
         var user = Environment.UserName;
-        return new HardwareComponents(HashComponent("MB", host), HashComponent("CPU", os), HashComponent("DSK", user));
+        return new HardwareComponents(
+            HashComponent("MB", host),
+            HashComponent("BIOS", $"{host}-BIOS"),
+            HashComponent("CPU", os),
+            HashComponent("DSK", user),
+            HashComponent("GUID", $"{host}-{user}"));
     }
 
     public string GetFormattedFingerprint()
     {
         var c = GetComponents();
-        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes($"{c.MotherboardHash}|{c.CpuHash}|{c.DiskHash}"));
-        var encoded = EncodeCrockfordBase32(bytes.AsSpan(0, 15)); // 24 chars
+        var joined = string.Join("|", c.AsList());
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(joined));
+        var encoded = EncodeCrockfordBase32(bytes.AsSpan(0, 15));
         return string.Join("-", Enumerable.Range(0, 6).Select(i => encoded.Substring(i * 4, 4)));
     }
 
     public string GetOfflineRequestCode()
     {
         var c = GetComponents();
-        var json = $"{c.MotherboardHash[..12]}:{c.CpuHash[..12]}:{c.DiskHash[..12]}";
-        var raw = Encoding.UTF8.GetBytes(json);
+        var raw = Encoding.UTF8.GetBytes(string.Join(":", c.AsList()));
         return Base64UrlEncode(raw);
     }
 
-    public static bool MatchesHardware(IReadOnlyList<string> licensedHashes, HardwareComponents current)
+    /// <summary>
+    /// Strict anti-copy verification: ALL hardware components in the license MUST match the current machine.
+    /// Zero tolerance for copying the software or database to another PC or cloned VM.
+    /// </summary>
+    public static bool MatchesHardwareStrict(IReadOnlyList<string> licensedHashes, HardwareComponents current)
     {
-        if (licensedHashes.Count == 0)
+        var currentList = current.AsList();
+        if (licensedHashes.Count != currentList.Count)
             return false;
 
-        var currentSet = current.AsList().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var matches = licensedHashes.Count(h => currentSet.Contains(h));
-        return matches >= Math.Min(2, licensedHashes.Count);
+        for (var i = 0; i < currentList.Count; i++)
+        {
+            if (!string.Equals(licensedHashes[i], currentList[i], StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+
+        return true;
     }
 
     public static string HashComponent(string prefix, string rawValue)
@@ -88,12 +114,24 @@ public sealed class HardwareFingerprintProvider : IHardwareFingerprintProvider
             }
 #pragma warning restore CA1416
         }
-        catch
-        {
-            // Fallback handled by caller
-        }
+        catch { }
 
         return null;
+    }
+
+    private static string? ReadWindowsMachineGuid()
+    {
+        try
+        {
+#pragma warning disable CA1416
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
+            return key?.GetValue("MachineGuid")?.ToString()?.Trim();
+#pragma warning restore CA1416
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static string EncodeCrockfordBase32(ReadOnlySpan<byte> data)
