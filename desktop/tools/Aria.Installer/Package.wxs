@@ -1,0 +1,43 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="نرم‌افزار مدیریت رستوران آریا"
+           Manufacturer="Aria Restaurant Software"
+           Version="1.0.0.0"
+           UpgradeCode="E4B2F9A1-8A4C-4B29-9D1C-44A7E2B89012"
+           Language="1065"
+           Codepage="65001">
+    <MajorUpgrade DowngradeErrorMessage="نسخه جدیدتری از نرم‌افزار آریا روی این سیستم نصب است." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="AriaRestaurant">
+        <Directory Id="SERVERFOLDER" Name="Server" />
+        <Directory Id="DESKTOPFOLDER" Name="Desktop" />
+      </Directory>
+    </StandardDirectory>
+
+    <ComponentGroup Id="AriaServerComponents" Directory="SERVERFOLDER">
+      <Component Id="AriaServerExe" Guid="9C8B7A6D-5E4F-4321-A1B2-C3D4E5F60001">
+        <File Id="Aria.Server.exe" Source="..\..\src\Aria.Server\bin\Release\net8.0\win-x64\publish\Aria.Server.exe" KeyPath="yes" />
+        <ServiceInstall Id="AriaServerService"
+                        Name="AriaServer"
+                        DisplayName="Aria Restaurant Local Server"
+                        Description="Local API, Print Queue, Waiter PWA and KDS host for Aria Restaurant Software"
+                        Start="auto"
+                        Type="ownProcess"
+                        ErrorControl="normal" />
+        <ServiceControl Id="StartAriaServer" Name="AriaServer" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="AriaDesktopComponents" Directory="DESKTOPFOLDER">
+      <Component Id="AriaDesktopExe" Guid="9C8B7A6D-5E4F-4321-A1B2-C3D4E5F60002">
+        <File Id="Aria.Desktop.exe" Source="..\..\src\Aria.Desktop\bin\Release\net8.0-windows\win-x64\publish\Aria.Desktop.exe" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="MainFeature" Title="Aria Restaurant Suite" Level="1">
+      <ComponentGroupRef Id="AriaServerComponents" />
+      <ComponentGroupRef Id="AriaDesktopComponents" />
+    </Feature>
+  </Package>
+</Wix>

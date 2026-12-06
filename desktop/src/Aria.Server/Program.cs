@@ -66,6 +66,7 @@ app.MapHub<Aria.Server.Hubs.PosHub>("/hubs/pos");
 app.MapPhase1Endpoints();
 app.MapPhase2Endpoints();
 app.MapPhase3Endpoints();
+app.MapPhase4And5Endpoints();
 
 using (var scope = app.Services.CreateScope())
 {

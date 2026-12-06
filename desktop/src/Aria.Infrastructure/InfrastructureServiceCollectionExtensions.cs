@@ -63,6 +63,16 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IDevicePairingService, DevicePairingService>();
         services.AddScoped<IKdsService, KdsService>();
 
+        services.AddSingleton<ITaxInvoiceSubmitter, NoOpTaxInvoiceSubmitter>();
+        services.AddScoped<ISmsSender, KavenegarSmsSender>();
+        services.AddScoped<ICrmService, CrmService>();
+        services.AddScoped<IAccountingService, AccountingService>();
+        services.AddScoped<IInventoryService, InventoryService>();
+        services.AddScoped<IPurchasingService, PurchasingService>();
+        services.AddScoped<IHrService, HrService>();
+        services.AddScoped<IBackupService, LocalBackupService>();
+        services.AddScoped<ICloudSyncService, CloudSyncService>();
+
         return services;
     }
 }

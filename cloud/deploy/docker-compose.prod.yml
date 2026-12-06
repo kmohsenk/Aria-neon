@@ -1,0 +1,38 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: aria_cloud
+      POSTGRES_USER: aria_cloud
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_strong_password}
+    volumes:
+      - aria_cloud_pg:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  api:
+    build: ../api
+    restart: unless-stopped
+    depends_on: [postgres, redis]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://aria_cloud:${POSTGRES_PASSWORD:-change_me_strong_password}@postgres:5432/aria_cloud
+      REDIS_URL: redis://redis:6379/0
+      ED25519_PRIVATE_KEY_B64: ${ED25519_PRIVATE_KEY_B64:-}
+      KAVENEGAR_API_KEY: ${KAVENEGAR_API_KEY:-}
+    ports:
+      - "8000:8000"
+
+  web:
+    build: ../web
+    restart: unless-stopped
+    depends_on: [api]
+    environment:
+      NEXT_PUBLIC_CLOUD_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
+    ports:
+      - "3000:3000"
+
+volumes:
+  aria_cloud_pg:

@@ -38,6 +38,38 @@ public sealed class AriaDbContext(DbContextOptions<AriaDbContext> options) : DbC
     public DbSet<PosTerminal> PosTerminals => Set<PosTerminal>();
     public DbSet<DevicePairingCode> DevicePairingCodes => Set<DevicePairingCode>();
 
+    // Phase 4: CRM, Loyalty, SMS, Accounting, VAT
+    public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
+    public DbSet<LoyaltyTransaction> LoyaltyTransactions => Set<LoyaltyTransaction>();
+    public DbSet<Coupon> Coupons => Set<Coupon>();
+    public DbSet<GiftCard> GiftCards => Set<GiftCard>();
+    public DbSet<SmsDelivery> SmsDeliveries => Set<SmsDelivery>();
+    public DbSet<BankAccount> BankAccounts => Set<BankAccount>();
+    public DbSet<CashBankTransaction> CashBankTransactions => Set<CashBankTransaction>();
+    public DbSet<ExpenseCategory> ExpenseCategories => Set<ExpenseCategory>();
+    public DbSet<Expense> Expenses => Set<Expense>();
+    public DbSet<Cheque> Cheques => Set<Cheque>();
+    public DbSet<SalesReturn> SalesReturns => Set<SalesReturn>();
+    public DbSet<SalesReturnItem> SalesReturnItems => Set<SalesReturnItem>();
+    public DbSet<VatReport> VatReports => Set<VatReport>();
+
+    // Phase 5: Optional Modules (Inventory, Purchasing, HR) & Cloud Sync
+    public DbSet<Warehouse> Warehouses => Set<Warehouse>();
+    public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
+    public DbSet<WarehouseStock> WarehouseStocks => Set<WarehouseStock>();
+    public DbSet<MenuItemRecipe> MenuItemRecipes => Set<MenuItemRecipe>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
+    public DbSet<PurchaseOrderItem> PurchaseOrderItems => Set<PurchaseOrderItem>();
+    public DbSet<Employee> Employees => Set<Employee>();
+    public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
+    public DbSet<PayrollRun> PayrollRuns => Set<PayrollRun>();
+    public DbSet<PayrollItem> PayrollItems => Set<PayrollItem>();
+    public DbSet<SyncOutboxEvent> SyncOutboxEvents => Set<SyncOutboxEvent>();
+    public DbSet<SyncInboxEvent> SyncInboxEvents => Set<SyncInboxEvent>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -275,6 +307,53 @@ public sealed class AriaDbContext(DbContextOptions<AriaDbContext> options) : DbC
             e.HasKey(x => x.Id);
             e.Property(x => x.Code).HasMaxLength(16).IsRequired();
             e.HasIndex(x => x.Code);
+        });
+
+        modelBuilder.Entity<Customer>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Phone).HasMaxLength(20).IsRequired();
+            e.HasIndex(x => x.Phone).IsUnique();
+        });
+        modelBuilder.Entity<Coupon>(e => { e.HasKey(x => x.Id); e.HasIndex(x => x.Code).IsUnique(); });
+        modelBuilder.Entity<GiftCard>(e => { e.HasKey(x => x.Id); e.HasIndex(x => x.Code).IsUnique(); });
+        modelBuilder.Entity<WarehouseStock>(e =>
+        {
+            e.HasKey(x => new { x.WarehouseId, x.InventoryItemId });
+            e.Property(x => x.Quantity).HasPrecision(14, 4);
+            e.Property(x => x.RowVersion).IsConcurrencyToken();
+        });
+        modelBuilder.Entity<MenuItemRecipe>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.QuantityPerUnit).HasPrecision(14, 4);
+            e.Property(x => x.WastePercent).HasPrecision(5, 2);
+        });
+        modelBuilder.Entity<StockMovement>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.QuantityDelta).HasPrecision(14, 4);
+        });
+        modelBuilder.Entity<PurchaseOrderItem>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Quantity).HasPrecision(14, 4);
+        });
+        modelBuilder.Entity<SalesReturnItem>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Quantity).HasPrecision(14, 4);
+        });
+        modelBuilder.Entity<SyncOutboxEvent>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.PayloadJson).HasColumnType("jsonb");
+            e.HasIndex(x => x.Status);
+        });
+        modelBuilder.Entity<SyncInboxEvent>(e =>
+        {
+            e.HasKey(x => x.CloudEventId);
+            e.Property(x => x.PayloadJson).HasColumnType("jsonb");
         });
     }
 }
