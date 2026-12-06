@@ -53,6 +53,10 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserRoleService, UserRoleService>();
         services.AddScoped<ISettingsService, SettingsService>();
+        services.AddScoped<IMenuService, MenuService>();
+        services.AddScoped<ITableService, TableService>();
+        services.AddScoped<IShiftService, ShiftService>();
+        services.AddScoped<IOrderService, OrderService>();
 
         return services;
     }

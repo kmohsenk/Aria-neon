@@ -14,6 +14,24 @@ public sealed class AriaDbContext(DbContextOptions<AriaDbContext> options) : DbC
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<LicenseState> LicenseStates => Set<LicenseState>();
 
+    // Phase 2: Menu, Tables, Shifts, Orders, Split Bill, Payments
+    public DbSet<KitchenStation> KitchenStations => Set<KitchenStation>();
+    public DbSet<MenuCategory> MenuCategories => Set<MenuCategory>();
+    public DbSet<MenuItem> MenuItems => Set<MenuItem>();
+    public DbSet<MenuItemCombo> MenuItemCombos => Set<MenuItemCombo>();
+    public DbSet<AddonGroup> AddonGroups => Set<AddonGroup>();
+    public DbSet<Addon> Addons => Set<Addon>();
+    public DbSet<MenuItemAddonGroup> MenuItemAddonGroups => Set<MenuItemAddonGroup>();
+    public DbSet<DiningSection> DiningSections => Set<DiningSection>();
+    public DbSet<DiningTable> DiningTables => Set<DiningTable>();
+    public DbSet<CashShift> CashShifts => Set<CashShift>();
+    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+    public DbSet<OrderItemAddon> OrderItemAddons => Set<OrderItemAddon>();
+    public DbSet<OrderSplitGroup> OrderSplitGroups => Set<OrderSplitGroup>();
+    public DbSet<OrderSplitAssignment> OrderSplitAssignments => Set<OrderSplitAssignment>();
+    public DbSet<Payment> Payments => Set<Payment>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -89,6 +107,141 @@ public sealed class AriaDbContext(DbContextOptions<AriaDbContext> options) : DbC
             e.HasKey(x => x.Id);
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.HardwareFingerprint).HasMaxLength(120).IsRequired();
+        });
+
+        ConfigurePhase2(modelBuilder);
+    }
+
+    private static void ConfigurePhase2(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<KitchenStation>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(80).IsRequired();
+        });
+
+        modelBuilder.Entity<MenuCategory>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.HasOne(x => x.Parent).WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<MenuItem>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(140).IsRequired();
+            e.Property(x => x.Code).HasMaxLength(60);
+            e.HasIndex(x => x.Code).IsUnique();
+            e.Property(x => x.TaxRateOverride).HasPrecision(6, 3);
+            e.Property(x => x.MoadianCommodityId).HasMaxLength(30);
+            e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.KitchenStation).WithMany().HasForeignKey(x => x.KitchenStationId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<MenuItemCombo>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Quantity).HasPrecision(14, 4);
+            e.HasOne(x => x.ComboMenuItem).WithMany(m => m.ComboComponents).HasForeignKey(x => x.ComboMenuItemId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.ComponentMenuItem).WithMany().HasForeignKey(x => x.ComponentMenuItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<AddonGroup>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+        });
+
+        modelBuilder.Entity<Addon>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.HasOne(x => x.Group).WithMany(g => g.Addons).HasForeignKey(x => x.GroupId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MenuItemAddonGroup>(e =>
+        {
+            e.HasKey(x => new { x.MenuItemId, x.AddonGroupId });
+            e.HasOne(x => x.MenuItem).WithMany(m => m.AddonGroups).HasForeignKey(x => x.MenuItemId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.AddonGroup).WithMany().HasForeignKey(x => x.AddonGroupId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DiningSection>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(80).IsRequired();
+        });
+
+        modelBuilder.Entity<DiningTable>(e =>
+        {
+            e.ToTable("tables");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Number).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(80).IsRequired();
+            e.Property(x => x.RowVersion).IsConcurrencyToken();
+            e.HasOne(x => x.Section).WithMany(s => s.Tables).HasForeignKey(x => x.SectionId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<CashShift>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.Status);
+            e.HasIndex(x => x.BusinessDate);
+        });
+
+        modelBuilder.Entity<Order>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.InvoiceNumber).HasMaxLength(30);
+            e.HasIndex(x => x.InvoiceNumber).IsUnique();
+            e.HasIndex(x => x.CloudOrderId).IsUnique();
+            e.HasIndex(x => new { x.BusinessDate, x.OrderNumber }).IsUnique();
+            e.Property(x => x.OrderDiscountPercent).HasPrecision(6, 3);
+            e.Property(x => x.ServiceChargeRate).HasPrecision(6, 3);
+            e.Property(x => x.TaxRate).HasPrecision(6, 3);
+            e.Property(x => x.RowVersion).IsConcurrencyToken();
+            e.HasOne(x => x.Shift).WithMany().HasForeignKey(x => x.ShiftId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Table).WithMany().HasForeignKey(x => x.TableId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<OrderItem>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ItemNameSnapshot).HasMaxLength(140).IsRequired();
+            e.Property(x => x.Quantity).HasPrecision(14, 4);
+            e.Property(x => x.TaxRate).HasPrecision(6, 3);
+            e.HasOne(x => x.Order).WithMany(o => o.Items).HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<OrderItemAddon>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.AddonNameSnapshot).HasMaxLength(100).IsRequired();
+            e.HasOne(x => x.OrderItem).WithMany(i => i.Addons).HasForeignKey(x => x.OrderItemId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<OrderSplitGroup>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Label).HasMaxLength(60).IsRequired();
+            e.HasOne(x => x.Order).WithMany(o => o.SplitGroups).HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<OrderSplitAssignment>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.DisplayName).HasMaxLength(160).IsRequired();
+            e.Property(x => x.AssignedQuantity).HasPrecision(14, 4);
+            e.HasOne(x => x.SplitGroup).WithMany(g => g.Assignments).HasForeignKey(x => x.SplitGroupId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Payment>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ReferenceNumber).HasMaxLength(80);
+            e.Property(x => x.TraceNumber).HasMaxLength(40);
+            e.HasOne(x => x.Order).WithMany(o => o.Payments).HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

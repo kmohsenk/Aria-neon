@@ -60,6 +60,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapPhase1Endpoints();
+app.MapPhase2Endpoints();
 
 using (var scope = app.Services.CreateScope())
 {
