@@ -1,0 +1,10 @@
+{
+  "name": "نرم‌افزار رستوران آریا",
+  "short_name": "آریا POS",
+  "start_url": "/waiter",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "dir": "rtl",
+  "lang": "fa"
+}

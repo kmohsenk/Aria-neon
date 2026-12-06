@@ -32,6 +32,12 @@ public sealed class AriaDbContext(DbContextOptions<AriaDbContext> options) : DbC
     public DbSet<OrderSplitAssignment> OrderSplitAssignments => Set<OrderSplitAssignment>();
     public DbSet<Payment> Payments => Set<Payment>();
 
+    // Phase 3: Hardware & Devices
+    public DbSet<Printer> Printers => Set<Printer>();
+    public DbSet<PrintJob> PrintJobs => Set<PrintJob>();
+    public DbSet<PosTerminal> PosTerminals => Set<PosTerminal>();
+    public DbSet<DevicePairingCode> DevicePairingCodes => Set<DevicePairingCode>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -242,6 +248,33 @@ public sealed class AriaDbContext(DbContextOptions<AriaDbContext> options) : DbC
             e.Property(x => x.ReferenceNumber).HasMaxLength(80);
             e.Property(x => x.TraceNumber).HasMaxLength(40);
             e.HasOne(x => x.Order).WithMany(o => o.Payments).HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Printer>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+        });
+
+        modelBuilder.Entity<PrintJob>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.PayloadJson).HasColumnType("jsonb");
+            e.HasIndex(x => x.Status);
+        });
+
+        modelBuilder.Entity<PosTerminal>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Provider).HasMaxLength(40).IsRequired();
+        });
+
+        modelBuilder.Entity<DevicePairingCode>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Code).HasMaxLength(16).IsRequired();
+            e.HasIndex(x => x.Code);
         });
     }
 }

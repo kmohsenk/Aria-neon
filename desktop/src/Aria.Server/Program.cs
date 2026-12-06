@@ -44,6 +44,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
+builder.Services.AddSignalR();
 builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
 builder.Services.AddAuthorization(options =>
 {
@@ -56,11 +57,15 @@ builder.Services.AddAuthorization(options =>
 var app = builder.Build();
 
 app.UseMiddleware<GlobalExceptionMiddleware>();
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.MapHub<Aria.Server.Hubs.PosHub>("/hubs/pos");
 app.MapPhase1Endpoints();
 app.MapPhase2Endpoints();
+app.MapPhase3Endpoints();
 
 using (var scope = app.Services.CreateScope())
 {

@@ -57,6 +57,11 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<ITableService, TableService>();
         services.AddScoped<IShiftService, ShiftService>();
         services.AddScoped<IOrderService, OrderService>();
+        services.AddSingleton<IPosTerminalAdapter, MockPosTerminalAdapter>();
+        services.AddScoped<IPosTerminalService, PosTerminalService>();
+        services.AddScoped<IPrintService, PrintService>();
+        services.AddScoped<IDevicePairingService, DevicePairingService>();
+        services.AddScoped<IKdsService, KdsService>();
 
         return services;
     }
