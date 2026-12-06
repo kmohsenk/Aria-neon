@@ -63,11 +63,33 @@ public static class BusinessEndpoints
             Results.Ok(await svc.PayVatReportAsync(id, bankAccountId, u.GetUserId(), ct)))
             .RequireAuthorization(Permissions.Accounting.VatReport);
 
-        // Reports
+        // Reports + Excel Export
         var rep = app.MapGroup("/api/reports").RequireAuthorization(Permissions.Reports.Sales);
         rep.MapGet("/dashboard", async (IAccountingService svc, CancellationToken ct) => Results.Ok(await svc.GetDashboardAsync(ct)));
         rep.MapGet("/profit-loss", async (DateOnly from, DateOnly to, IAccountingService svc, CancellationToken ct) =>
             Results.Ok(await svc.GetProfitLossAsync(from, to, ct))).RequireAuthorization(Permissions.Reports.Profit);
+        rep.MapGet("/sales/export", async (DateOnly from, DateOnly to, Aria.Infrastructure.Persistence.AriaDbContext db, CancellationToken ct) =>
+        {
+            var orders = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+                db.Orders.Where(o => o.Status == Aria.Domain.Entities.OrderStatus.Settled && o.BusinessDate >= from && o.BusinessDate <= to)
+                    .OrderBy(o => o.BusinessDate).ThenBy(o => o.OrderNumber), ct);
+
+            var rows = orders.Select(o => (IReadOnlyList<object?>)[
+                o.InvoiceNumber ?? o.OrderNumber.ToString(),
+                o.BusinessDate,
+                o.OrderType.ToString(),
+                o.Subtotal,
+                o.OrderDiscountAmount,
+                o.TaxAmount,
+                o.TotalAmount
+            ]).ToList();
+
+            var bytes = Aria.Infrastructure.Reports.ExcelReportExporter.ExportTable(
+                "گزارش فروش آریا",
+                ["شماره فاکتور", "تاریخ", "نوع سفارش", "جمع اقلام (ریال)", "تخفیف (ریال)", "مالیات (ریال)", "مبلغ کل (ریال)"],
+                rows);
+            return Results.File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"aria-sales-{from:yyyyMMdd}-{to:yyyyMMdd}.xlsx");
+        });
 
         // Optional Module 1: Inventory & Recipes (License-gated)
         var inv = app.MapGroup("/api/inventory").RequireAuthorization(Permissions.Optional.InventoryManage)

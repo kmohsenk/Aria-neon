@@ -35,5 +35,6 @@ venv/
 .env.*.local
 *.arialic
 *.dump
+*.db
 appsettings.Development.json
 appsettings.Production.json

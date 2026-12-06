@@ -45,6 +45,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 
 builder.Services.AddSignalR();
+builder.Services.AddHostedService<Aria.Server.Workers.PrintQueueWorker>();
+builder.Services.AddHostedService<Aria.Server.Workers.SmsDispatchWorker>();
+builder.Services.AddHostedService<Aria.Server.Workers.CloudSyncWorker>();
+builder.Services.AddHostedService<Aria.Server.Workers.ScheduledBackupWorker>();
 builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
 builder.Services.AddAuthorization(options =>
 {

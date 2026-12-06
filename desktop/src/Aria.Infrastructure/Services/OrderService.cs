@@ -17,7 +17,9 @@ public sealed class OrderService(
     IBusinessClock clock,
     IAuthService authService,
     ISettingsService settingsService,
-    IAuditLogger auditLogger) : IOrderService
+    IAuditLogger auditLogger,
+    IInventoryService inventoryService,
+    ILicenseGuard licenseGuard) : IOrderService
 {
     public async Task<IReadOnlyList<OrderDto>> GetActiveOrdersAsync(CancellationToken ct = default)
     {
@@ -528,6 +530,78 @@ public sealed class OrderService(
         order.UpdatedAt = clock.UtcNow;
         order.InvoiceNumber ??= await GenerateNextInvoiceNumberAsync(order.BusinessDate, ct);
         order.RowVersion++;
+
+        // 1. Auto-post completed payments to operational accounting ledger & bank balances
+        foreach (var p in order.Payments.Where(x => x.Status == PaymentStatus.Completed))
+        {
+            if (p.Method == PaymentMethod.Credit && order.CustomerId.HasValue)
+            {
+                var customer = await db.Customers.FirstOrDefaultAsync(c => c.Id == order.CustomerId.Value, ct);
+                if (customer is not null)
+                {
+                    if (customer.CreditLimit > 0 && customer.CreditBalance + p.Amount > customer.CreditLimit)
+                        throw new AriaDomainException("INSUFFICIENT_CREDIT_LIMIT", "مبلغ پرداخت اعتباری از سقف اعتبار مشتری بیشتر است.", 400);
+                    customer.CreditBalance += p.Amount;
+                }
+                continue;
+            }
+
+            if (p.Method is PaymentMethod.Cash or PaymentMethod.PosCard or PaymentMethod.CardTransfer or PaymentMethod.Online)
+            {
+                var isBank = p.Method != PaymentMethod.Cash;
+                db.CashBankTransactions.Add(new CashBankTransaction
+                {
+                    TransactionDate = p.PaidAt,
+                    BusinessDate = order.BusinessDate,
+                    AccountType = isBank ? LedgerAccountType.Bank : LedgerAccountType.CashRegister,
+                    BankAccountId = p.BankAccountId,
+                    Direction = LedgerDirection.In,
+                    Category = "SALE",
+                    Amount = p.Amount,
+                    ReferenceType = "Order",
+                    ReferenceId = order.Id,
+                    Description = $"فروش سفارش #{order.OrderNumber}",
+                    CreatedBy = actorId
+                });
+
+                if (isBank && p.BankAccountId.HasValue)
+                {
+                    var bank = await db.BankAccounts.FirstOrDefaultAsync(b => b.Id == p.BankAccountId.Value, ct);
+                    if (bank is not null) bank.CurrentBalance += p.Amount;
+                }
+            }
+        }
+
+        // 2. Auto-award loyalty points when Loyalty module is licensed (1 point per 100,000 Rial)
+        if (order.CustomerId.HasValue && await licenseGuard.IsModuleEnabledAsync(Aria.Licensing.LicenseFeature.Loyalty, ct))
+        {
+            var customer = await db.Customers.FirstOrDefaultAsync(c => c.Id == order.CustomerId.Value, ct);
+            var earned = (int)(order.TotalAmount / 100_000);
+            if (customer is not null && earned > 0)
+            {
+                customer.PointsBalance += earned;
+                customer.LoyaltyTier = customer.PointsBalance switch
+                {
+                    >= 5000 => LoyaltyTier.Platinum,
+                    >= 2000 => LoyaltyTier.Gold,
+                    >= 500 => LoyaltyTier.Silver,
+                    _ => LoyaltyTier.Bronze
+                };
+                db.LoyaltyTransactions.Add(new LoyaltyTransaction
+                {
+                    CustomerId = customer.Id,
+                    OrderId = order.Id,
+                    Type = LoyaltyTxType.Earn,
+                    PointsDelta = earned,
+                    BalanceAfter = customer.PointsBalance,
+                    Note = $"امتیاز خرید سفارش #{order.OrderNumber}",
+                    CreatedAt = clock.UtcNow
+                });
+            }
+        }
+
+        // 3. Auto-deduct recipe stock when Inventory module is licensed
+        await inventoryService.DeductStockForOrderAsync(order.Id, actorId, ct);
     }
 
     private async Task<string> GenerateNextInvoiceNumberAsync(DateOnly businessDate, CancellationToken ct)

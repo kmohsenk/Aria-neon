@@ -1,4 +1,8 @@
+using System.Collections.ObjectModel;
 using Aria.Contracts.Auth;
+using Aria.Contracts.Business;
+using Aria.Contracts.Hardware;
+using Aria.Contracts.Pos;
 using Aria.Contracts.System;
 using Aria.Desktop.Client;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -33,7 +37,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _offlineLicenseBlob = string.Empty;
     [ObservableProperty] private string _onlineLicenseKey = string.Empty;
 
-    // Login
+    // Login & User
     [ObservableProperty] private string _username = "admin";
     [ObservableProperty] private string _password = string.Empty;
     [ObservableProperty] private string _pinCode = string.Empty;
@@ -45,6 +49,31 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _restaurantPhone = string.Empty;
     [ObservableProperty] private string _taxRateInput = "10";
     [ObservableProperty] private string _newAdminPassword = string.Empty;
+
+    // Live Workspace Data
+    [ObservableProperty] private CashShiftDto? _currentShift;
+    [ObservableProperty] private DashboardDto? _dashboard;
+    [ObservableProperty] private OrderDto? _selectedOrder;
+    [ObservableProperty] private long _openingCashInput = 5_000_000;
+    [ObservableProperty] private long _actualCashCloseInput;
+    [ObservableProperty] private long _actualPosCloseInput;
+    [ObservableProperty] private int _equalSplitPersons = 2;
+    [ObservableProperty] private string _newCustomerName = string.Empty;
+    [ObservableProperty] private string _newCustomerPhone = string.Empty;
+
+    public ObservableCollection<MenuCategoryDto> Categories { get; } = [];
+    public ObservableCollection<MenuItemDto> MenuItems { get; } = [];
+    public ObservableCollection<DiningTableDto> Tables { get; } = [];
+    public ObservableCollection<OrderDto> ActiveOrders { get; } = [];
+    public ObservableCollection<CustomerDto> Customers { get; } = [];
+    public ObservableCollection<BankAccountDto> BankAccounts { get; } = [];
+    public ObservableCollection<ExpenseDto> Expenses { get; } = [];
+    public ObservableCollection<InventoryItemDto> InventoryItems { get; } = [];
+    public ObservableCollection<SupplierDto> Suppliers { get; } = [];
+    public ObservableCollection<EmployeeDto> Employees { get; } = [];
+    public ObservableCollection<PrinterDto> Printers { get; } = [];
+    public ObservableCollection<PosProviderInfoDto> PosProviders { get; } = [];
+    public ObservableCollection<BackupFileDto> Backups { get; } = [];
 
     // Capability-driven optional module visibility
     public bool ShowInventory => Capabilities?.License.EnabledModules.Contains("Inventory") == true;
@@ -87,14 +116,8 @@ public sealed partial class MainViewModel : ObservableObject
             StatusMessage = res.MessageFa;
             CurrentScreen = AppScreen.Login;
         }
-        catch (Exception ex)
-        {
-            StatusMessage = ex.Message;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        catch (Exception ex) { StatusMessage = ex.Message; }
+        finally { IsBusy = false; }
     }
 
     [RelayCommand]
@@ -107,14 +130,8 @@ public sealed partial class MainViewModel : ObservableObject
             StatusMessage = res.MessageFa;
             CurrentScreen = AppScreen.Login;
         }
-        catch (Exception ex)
-        {
-            StatusMessage = ex.Message;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        catch (Exception ex) { StatusMessage = ex.Message; }
+        finally { IsBusy = false; }
     }
 
     [RelayCommand]
@@ -127,14 +144,8 @@ public sealed partial class MainViewModel : ObservableObject
             CurrentUser = auth.User;
             await LoadCapabilitiesAndRouteAsync();
         }
-        catch (Exception ex)
-        {
-            StatusMessage = ex.Message;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        catch (Exception ex) { StatusMessage = ex.Message; }
+        finally { IsBusy = false; }
     }
 
     [RelayCommand]
@@ -147,14 +158,8 @@ public sealed partial class MainViewModel : ObservableObject
             CurrentUser = auth.User;
             await LoadCapabilitiesAndRouteAsync();
         }
-        catch (Exception ex)
-        {
-            StatusMessage = ex.Message;
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        catch (Exception ex) { StatusMessage = ex.Message; }
+        finally { IsBusy = false; }
     }
 
     [RelayCommand]
@@ -172,21 +177,161 @@ public sealed partial class MainViewModel : ObservableObject
             ]);
 
             if (!string.IsNullOrWhiteSpace(NewAdminPassword) && !string.IsNullOrWhiteSpace(Password))
-            {
                 await _api.ChangePasswordAsync(Password, NewAdminPassword);
-            }
 
             await LoadCapabilitiesAndRouteAsync();
             StatusMessage = "راه‌اندازی اولیه با موفقیت انجام شد.";
         }
-        catch (Exception ex)
+        catch (Exception ex) { StatusMessage = ex.Message; }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    public async Task RefreshWorkspaceAsync()
+    {
+        IsBusy = true;
+        try
         {
-            StatusMessage = ex.Message;
+            CurrentShift = await _api.GetCurrentShiftAsync();
+            Dashboard = await _api.GetDashboardAsync();
+            ReplaceCollection(Categories, await _api.GetCategoriesAsync());
+            ReplaceCollection(MenuItems, await _api.GetMenuItemsAsync());
+            ReplaceCollection(Tables, await _api.GetTablesAsync());
+            ReplaceCollection(ActiveOrders, await _api.GetActiveOrdersAsync());
+            ReplaceCollection(Customers, await _api.SearchCustomersAsync());
+            ReplaceCollection(BankAccounts, await _api.GetBankAccountsAsync());
+            ReplaceCollection(Expenses, await _api.GetExpensesAsync());
+            ReplaceCollection(Printers, await _api.GetPrintersAsync());
+            ReplaceCollection(PosProviders, await _api.GetPosProvidersAsync());
+            ReplaceCollection(Backups, await _api.GetBackupsAsync());
+
+            if (ShowInventory) ReplaceCollection(InventoryItems, await _api.GetInventoryItemsAsync());
+            if (ShowPurchasing) ReplaceCollection(Suppliers, await _api.GetSuppliersAsync());
+            if (ShowHr) ReplaceCollection(Employees, await _api.GetEmployeesAsync());
+
+            StatusMessage = "اطلاعات بروزرسانی شد.";
         }
-        finally
+        catch (Exception ex) { StatusMessage = ex.Message; }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    public async Task OpenShiftAsync()
+    {
+        try
         {
-            IsBusy = false;
+            CurrentShift = await _api.OpenShiftAsync(OpeningCashInput, "شروع شیفت");
+            StatusMessage = "شیفت صندوق با موفقیت باز شد.";
         }
+        catch (Exception ex) { StatusMessage = ex.Message; }
+    }
+
+    [RelayCommand]
+    public async Task CloseShiftAsync()
+    {
+        try
+        {
+            CurrentShift = await _api.CloseShiftAsync(ActualCashCloseInput, ActualPosCloseInput, "بستن شیفت");
+            StatusMessage = $"شیفت بسته شد — مغایرت نقد: {CurrentShift.CashVariance} ریال | مغایرت کارتخوان: {CurrentShift.PosVariance} ریال";
+        }
+        catch (Exception ex) { StatusMessage = ex.Message; }
+    }
+
+    [RelayCommand]
+    public async Task CreateTakeawayOrderAsync()
+    {
+        try
+        {
+            SelectedOrder = await _api.CreateOrderAsync(new CreateOrderRequest("Takeaway"));
+            await RefreshWorkspaceAsync();
+            StatusMessage = $"سفارش #{SelectedOrder.OrderNumber} ایجاد شد.";
+        }
+        catch (Exception ex) { StatusMessage = ex.Message; }
+    }
+
+    [RelayCommand]
+    public async Task AddMenuItemToSelectedOrderAsync(MenuItemDto? item)
+    {
+        if (item is null) return;
+        try
+        {
+            if (SelectedOrder is null)
+                SelectedOrder = await _api.CreateOrderAsync(new CreateOrderRequest("Takeaway"));
+
+            SelectedOrder = await _api.AddOrderItemAsync(SelectedOrder.Id, new AddOrderItemRequest(item.Id, 1m));
+            StatusMessage = $"«{item.Name}» به سفارش #{SelectedOrder.OrderNumber} اضافه شد.";
+        }
+        catch (Exception ex) { StatusMessage = ex.Message; }
+    }
+
+    [RelayCommand]
+    public async Task SendSelectedOrderToKitchenAsync()
+    {
+        if (SelectedOrder is null) return;
+        try
+        {
+            var res = await _api.SendToKitchenAsync(SelectedOrder.Id);
+            StatusMessage = $"{res.DispatchedItems.Count} قلم جدید به آشپزخانه ارسال شد.";
+            await RefreshWorkspaceAsync();
+        }
+        catch (Exception ex) { StatusMessage = ex.Message; }
+    }
+
+    [RelayCommand]
+    public async Task SplitSelectedOrderEqualAsync()
+    {
+        if (SelectedOrder is null || EqualSplitPersons < 2) return;
+        try
+        {
+            var groups = Enumerable.Range(1, EqualSplitPersons).Select(i => new SplitGroupInputDto($"نفر {i}")).ToList();
+            SelectedOrder = await _api.ApplySplitAsync(SelectedOrder.Id, new SplitOrderRequest("Equal", groups));
+            StatusMessage = $"فاکتور به‌صورت دونگی بین {EqualSplitPersons} نفر تقسیم شد.";
+        }
+        catch (Exception ex) { StatusMessage = ex.Message; }
+    }
+
+    [RelayCommand]
+    public async Task SettleSelectedOrderCashAsync()
+    {
+        if (SelectedOrder is null) return;
+        try
+        {
+            var remaining = SelectedOrder.TotalAmount - SelectedOrder.PaidAmount;
+            await _api.SettleOrderAsync(new SettleOrderRequest(
+                [SelectedOrder.Id],
+                Payments: [new SettlementPaymentInput("Cash", remaining)]));
+            StatusMessage = $"سفارش #{SelectedOrder.OrderNumber} با موفقیت تسویه شد.";
+            SelectedOrder = null;
+            await RefreshWorkspaceAsync();
+        }
+        catch (Exception ex) { StatusMessage = ex.Message; }
+    }
+
+    [RelayCommand]
+    public async Task AddCustomerAsync()
+    {
+        if (string.IsNullOrWhiteSpace(NewCustomerName) || string.IsNullOrWhiteSpace(NewCustomerPhone)) return;
+        try
+        {
+            await _api.CreateCustomerAsync(new UpsertCustomerRequest(NewCustomerName, NewCustomerPhone));
+            NewCustomerName = string.Empty;
+            NewCustomerPhone = string.Empty;
+            await RefreshWorkspaceAsync();
+            StatusMessage = "مشتری جدید ثبت شد.";
+        }
+        catch (Exception ex) { StatusMessage = ex.Message; }
+    }
+
+    [RelayCommand]
+    public async Task CreateBackupNowAsync()
+    {
+        try
+        {
+            var bk = await _api.CreateBackupNowAsync();
+            Backups.Insert(0, bk);
+            StatusMessage = $"فایل پشتیبان «{bk.FileName}» با موفقیت ایجاد شد.";
+        }
+        catch (Exception ex) { StatusMessage = ex.Message; }
     }
 
     private async Task LoadCapabilitiesAndRouteAsync()
@@ -199,5 +344,13 @@ public sealed partial class MainViewModel : ObservableObject
 
         CurrentScreen = Capabilities.OnboardingCompleted ? AppScreen.Shell : AppScreen.Onboarding;
         StatusMessage = $"خوش آمدید، {CurrentUser?.FullName}";
+        if (CurrentScreen == AppScreen.Shell)
+            await RefreshWorkspaceAsync();
+    }
+
+    private static void ReplaceCollection<T>(ObservableCollection<T> target, IReadOnlyList<T> source)
+    {
+        target.Clear();
+        foreach (var item in source) target.Add(item);
     }
 }

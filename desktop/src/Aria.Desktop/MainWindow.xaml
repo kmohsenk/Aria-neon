@@ -1,42 +1,218 @@
 <Window x:Class="Aria.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:conv="clr-namespace:Aria.Desktop.Converters"
         Title="نرم‌افزار مدیریت رستوران آریا"
-        Height="760" Width="1220"
+        Height="820" Width="1360"
         FlowDirection="RightToLeft"
         WindowStartupLocation="CenterScreen"
         Background="#F8FAFC">
-    <Grid Margin="20">
+    <Window.Resources>
+        <conv:ScreenEqualsVisibilityConverter x:Key="ScreenVis" />
+        <conv:BoolToVisibilityConverter x:Key="BoolVis" />
+        <conv:RialToTomanConverter x:Key="Toman" />
+    </Window.Resources>
+    <Grid Margin="14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Background="#0F172A" CornerRadius="10" Padding="16,12" Margin="0,0,0,16">
+        <!-- Header -->
+        <Border Grid.Row="0" Background="#0F172A" CornerRadius="10" Padding="16,10" Margin="0,0,0,12">
             <DockPanel>
-                <TextBlock Text="نرم‌افزار مدیریت رستوران آریا" Foreground="White" FontSize="18" FontWeight="Bold" />
-                <TextBlock Text="{Binding CurrentUser.FullName}" Foreground="#94A3B8" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                <TextBlock Text="نرم‌افزار مدیریت رستوران آریا" Foreground="White" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding CurrentUser.FullName}" Foreground="#CBD5E1" Margin="12,0" VerticalAlignment="Center" />
+                    <Button Content="بروزرسانی" Command="{Binding RefreshWorkspaceCommand}" Padding="10,4"
+                            Visibility="{Binding CurrentScreen, Converter={StaticResource ScreenVis}, ConverterParameter=Shell}" />
+                </StackPanel>
             </DockPanel>
         </Border>
 
-        <Border Grid.Row="1" Background="White" CornerRadius="12" Padding="24" BorderBrush="#E2E8F0" BorderThickness="1">
-            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="460">
+        <!-- 1. License Activation Wizard -->
+        <Border Grid.Row="1" Background="White" CornerRadius="12" Padding="24"
+                Visibility="{Binding CurrentScreen, Converter={StaticResource ScreenVis}, ConverterParameter=LicenseActivation}">
+            <StackPanel Width="520" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <TextBlock Text="فعال‌سازی لایسنس نرم‌افزار آریا" FontSize="20" FontWeight="Bold" Margin="0,0,0,14" HorizontalAlignment="Center" />
+                <TextBlock Text="شناسه سخت‌افزاری این سیستم:" FontWeight="Bold" />
+                <TextBox Text="{Binding HardwareFingerprint, Mode=OneWay}" IsReadOnly="True" Padding="8" Margin="0,4,0,10" FlowDirection="LeftToRight" />
+                <TextBlock Text="کد درخواست آفلاین (ارسال به پشتیبانی):" FontWeight="Bold" />
+                <TextBox Text="{Binding OfflineRequestCode, Mode=OneWay}" IsReadOnly="True" Padding="8" Margin="0,4,0,12" FlowDirection="LeftToRight" />
+                <TextBlock Text="فعال‌سازی آنلاین (کلید لایسنس):" />
+                <TextBox Text="{Binding OnlineLicenseKey, UpdateSourceTrigger=PropertyChanged}" Padding="8" Margin="0,4,0,8" FlowDirection="LeftToRight" />
+                <Button Content="فعال‌سازی آنلاین" Command="{Binding ActivateOnlineCommand}" Padding="10" Background="#2563EB" Foreground="White" Margin="0,0,0,14" />
+                <TextBlock Text="یا فعال‌سازی آفلاین (متن فایل .arialic):" />
+                <TextBox Text="{Binding OfflineLicenseBlob, UpdateSourceTrigger=PropertyChanged}" Height="70" TextWrapping="Wrap" Padding="8" Margin="0,4,0,8" FlowDirection="LeftToRight" />
+                <Button Content="ثبت و فعال‌سازی آفلاین" Command="{Binding ActivateOfflineCommand}" Padding="10" Background="#16A34A" Foreground="White" />
+            </StackPanel>
+        </Border>
+
+        <!-- 2. Login Screen -->
+        <Border Grid.Row="1" Background="White" CornerRadius="12" Padding="24"
+                Visibility="{Binding CurrentScreen, Converter={StaticResource ScreenVis}, ConverterParameter=Login}">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="440">
                 <TextBlock Text="ورود به سیستم آریا" FontSize="20" FontWeight="Bold" Margin="0,0,0,16" HorizontalAlignment="Center" />
                 <TextBlock Text="نام کاربری:" Margin="0,4" />
                 <TextBox Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" Padding="10,8" Margin="0,0,0,10" />
                 <TextBlock Text="رمز عبور:" Margin="0,4" />
-                <TextBox Text="{Binding Password, UpdateSourceTrigger=PropertyChanged}" Padding="10,8" Margin="0,0,0,16" />
+                <TextBox Text="{Binding Password, UpdateSourceTrigger=PropertyChanged}" Padding="10,8" Margin="0,0,0,14" />
                 <Button Content="ورود با رمز عبور" Command="{Binding LoginCommand}" Padding="12,10" Background="#2563EB" Foreground="White" FontWeight="Bold" />
-
                 <Separator Margin="0,18" />
-                <TextBlock Text="یا ورود سریع با پین (۴ تا ۶ رقم):" Margin="0,4" />
+                <TextBlock Text="ورود سریع با پین (۴ تا ۶ رقم):" Margin="0,4" />
                 <TextBox Text="{Binding PinCode, UpdateSourceTrigger=PropertyChanged}" Padding="10,8" Margin="0,0,0,10" />
                 <Button Content="ورود با پین" Command="{Binding PinLoginCommand}" Padding="12,10" />
             </StackPanel>
         </Border>
 
-        <Border Grid.Row="2" Background="#F1F5F9" CornerRadius="8" Padding="12,8" Margin="0,12,0,0">
+        <!-- 3. First-Run Onboarding Wizard -->
+        <Border Grid.Row="1" Background="White" CornerRadius="12" Padding="24"
+                Visibility="{Binding CurrentScreen, Converter={StaticResource ScreenVis}, ConverterParameter=Onboarding}">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="480">
+                <TextBlock Text="ویزارد راه‌اندازی اولیه رستوران آریا" FontSize="20" FontWeight="Bold" Margin="0,0,0,16" HorizontalAlignment="Center" />
+                <TextBlock Text="۱. نام رستوران:" />
+                <TextBox Text="{Binding RestaurantName, UpdateSourceTrigger=PropertyChanged}" Padding="8" Margin="0,4,0,10" />
+                <TextBlock Text="۲. تلفن رستوران:" />
+                <TextBox Text="{Binding RestaurantPhone, UpdateSourceTrigger=PropertyChanged}" Padding="8" Margin="0,4,0,10" />
+                <TextBlock Text="۳. نرخ مالیات بر ارزش افزوده (%):" />
+                <TextBox Text="{Binding TaxRateInput, UpdateSourceTrigger=PropertyChanged}" Padding="8" Margin="0,4,0,10" />
+                <TextBlock Text="۴. رمز عبور جدید مدیر کل (توصیه می‌شود):" />
+                <TextBox Text="{Binding NewAdminPassword, UpdateSourceTrigger=PropertyChanged}" Padding="8" Margin="0,4,0,16" />
+                <Button Content="ذخیره و ورود به نرم‌افزار" Command="{Binding CompleteOnboardingCommand}" Padding="12" Background="#16A34A" Foreground="White" FontWeight="Bold" />
+            </StackPanel>
+        </Border>
+
+        <!-- 4. Main Multi-Module Workspace Shell -->
+        <TabControl Grid.Row="1" TabStripPlacement="Right" Background="White"
+                    Visibility="{Binding CurrentScreen, Converter={StaticResource ScreenVis}, ConverterParameter=Shell}">
+
+            <!-- POS & Split Bill (Dongi) -->
+            <TabItem Header="صندوق و فروش (POS)" Padding="14,10">
+                <Grid Margin="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <DockPanel Grid.Column="0" Margin="0,0,12,0">
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
+                            <Button Content="+ سفارش بیرون‌بر جدید" Command="{Binding CreateTakeawayOrderCommand}" Padding="10,6" Background="#2563EB" Foreground="White" Margin="0,0,8,0" />
+                            <TextBlock Text="آیتم‌های منو (کلیک برای افزودن به سفارش):" VerticalAlignment="Center" FontWeight="Bold" />
+                        </StackPanel>
+                        <ListBox ItemsSource="{Binding MenuItems}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="4">
+                                        <Button Content="افزودن" Padding="8,4" DockPanel.Dock="Left"
+                                                Command="{Binding DataContext.AddMenuItemToSelectedOrderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}" />
+                                        <StackPanel Margin="10,0">
+                                            <TextBlock Text="{Binding Name}" FontWeight="Bold" />
+                                            <TextBlock Text="{Binding BasePrice, Converter={StaticResource Toman}}" Foreground="#475569" FontSize="12" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                    <Border Grid.Column="1" Background="#F8FAFC" CornerRadius="10" Padding="12" BorderBrush="#E2E8F0" BorderThickness="1">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <TextBlock Text="سبد سفارش فعال" FontSize="16" FontWeight="Bold" />
+                                <TextBlock Text="{Binding SelectedOrder.TotalAmount, Converter={StaticResource Toman}}" FontSize="18" FontWeight="Bold" Foreground="#16A34A" Margin="0,4" />
+                            </StackPanel>
+                            <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                                <Button Content="ارسال اقلام جدید به آشپزخانه (Delta)" Command="{Binding SendSelectedOrderToKitchenCommand}" Padding="10" Background="#0F172A" Foreground="White" Margin="0,0,0,6" />
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <TextBox Text="{Binding EqualSplitPersons, UpdateSourceTrigger=PropertyChanged}" Width="50" Padding="6" Margin="0,0,6,0" />
+                                    <Button Content="تقسیم دونگی (Split Bill)" Command="{Binding SplitSelectedOrderEqualCommand}" Padding="8,6" Background="#7C3AED" Foreground="White" />
+                                </StackPanel>
+                                <Button Content="تسویه نقدی سفارش" Command="{Binding SettleSelectedOrderCashCommand}" Padding="10" Background="#16A34A" Foreground="White" FontWeight="Bold" />
+                            </StackPanel>
+                            <ListBox ItemsSource="{Binding SelectedOrder.Items}" DisplayMemberPath="ItemName" />
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- Tables & Floor Map -->
+            <TabItem Header="سالن و میزها" Padding="14,10">
+                <DataGrid ItemsSource="{Binding Tables}" AutoGenerateColumns="True" IsReadOnly="True" Margin="10" />
+            </TabItem>
+
+            <!-- Cash Shift & POS Reconciliation -->
+            <TabItem Header="شیفت و مغایرت‌گیری" Padding="14,10">
+                <StackPanel Margin="16" Width="460" HorizontalAlignment="Left">
+                    <TextBlock Text="مدیریت شیفت صندوق و مغایرت‌گیری کارتخوان" FontSize="17" FontWeight="Bold" Margin="0,0,0,12" />
+                    <TextBlock Text="موجودی اولیه صندوق (ریال):" />
+                    <TextBox Text="{Binding OpeningCashInput, UpdateSourceTrigger=PropertyChanged}" Padding="8" Margin="0,4,0,8" />
+                    <Button Content="باز کردن شیفت جدید" Command="{Binding OpenShiftCommand}" Padding="10" Background="#2563EB" Foreground="White" Margin="0,0,0,16" />
+                    <TextBlock Text="شمارش پول نقد پایان شیفت (ریال):" />
+                    <TextBox Text="{Binding ActualCashCloseInput, UpdateSourceTrigger=PropertyChanged}" Padding="8" Margin="0,4,0,8" />
+                    <TextBlock Text="جمع گزارش پایان روز کارتخوان (ریال):" />
+                    <TextBox Text="{Binding ActualPosCloseInput, UpdateSourceTrigger=PropertyChanged}" Padding="8" Margin="0,4,0,10" />
+                    <Button Content="بستن شیفت و محاسبه مغایرت نقد و پوز" Command="{Binding CloseShiftCommand}" Padding="10" Background="#DC2626" Foreground="White" />
+                </StackPanel>
+            </TabItem>
+
+            <!-- Customers & CRM -->
+            <TabItem Header="مشتریان و باشگاه" Padding="14,10">
+                <DockPanel Margin="10">
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
+                        <TextBox Text="{Binding NewCustomerName, UpdateSourceTrigger=PropertyChanged}" Width="180" Padding="6" Margin="0,0,8,0" ToolTip="نام مشتری" />
+                        <TextBox Text="{Binding NewCustomerPhone, UpdateSourceTrigger=PropertyChanged}" Width="150" Padding="6" Margin="0,0,8,0" ToolTip="موبایل" />
+                        <Button Content="+ ثبت مشتری" Command="{Binding AddCustomerCommand}" Padding="10,6" Background="#2563EB" Foreground="White" />
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding Customers}" AutoGenerateColumns="True" IsReadOnly="True" />
+                </DockPanel>
+            </TabItem>
+
+            <!-- Operational Accounting & VAT -->
+            <TabItem Header="حسابداری و ارزش افزوده" Padding="14,10">
+                <Grid Margin="10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <DataGrid Grid.Row="0" ItemsSource="{Binding BankAccounts}" AutoGenerateColumns="True" IsReadOnly="True" Margin="0,0,0,8" />
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding Expenses}" AutoGenerateColumns="True" IsReadOnly="True" />
+                </Grid>
+            </TabItem>
+
+            <!-- Dashboard & Reports -->
+            <TabItem Header="داشبورد و گزارش‌ها" Padding="14,10">
+                <StackPanel Margin="16">
+                    <TextBlock Text="خلاصه فروش امروز (روز کاری)" FontSize="18" FontWeight="Bold" Margin="0,0,0,12" />
+                    <TextBlock Text="{Binding Dashboard.TodaySales, Converter={StaticResource Toman}}" FontSize="26" FontWeight="Bold" Foreground="#16A34A" />
+                    <TextBlock Text="{Binding Dashboard.OrderCount, StringFormat=تعداد سفارش‌های تسویه‌شده: {0}}" FontSize="15" Margin="0,8,0,0" />
+                </StackPanel>
+            </TabItem>
+
+            <!-- Optional License-Gated Modules -->
+            <TabItem Header="انبار و رسپی" Padding="14,10" Visibility="{Binding ShowInventory, Converter={StaticResource BoolVis}}">
+                <DataGrid ItemsSource="{Binding InventoryItems}" AutoGenerateColumns="True" IsReadOnly="True" Margin="10" />
+            </TabItem>
+            <TabItem Header="خرید و تأمین‌کنندگان" Padding="14,10" Visibility="{Binding ShowPurchasing, Converter={StaticResource BoolVis}}">
+                <DataGrid ItemsSource="{Binding Suppliers}" AutoGenerateColumns="True" IsReadOnly="True" Margin="10" />
+            </TabItem>
+            <TabItem Header="پرسنل و حقوق" Padding="14,10" Visibility="{Binding ShowHr, Converter={StaticResource BoolVis}}">
+                <DataGrid ItemsSource="{Binding Employees}" AutoGenerateColumns="True" IsReadOnly="True" Margin="10" />
+            </TabItem>
+
+            <!-- Settings, 15 Iranian POS Drivers & Backups -->
+            <TabItem Header="تنظیمات، کارتخوان و بکاپ" Padding="14,10">
+                <DockPanel Margin="10">
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
+                        <Button Content="ایجاد نسخه پشتیبان فوری" Command="{Binding CreateBackupNowCommand}" Padding="10,6" Background="#0F172A" Foreground="White" Margin="0,0,10,0" />
+                        <TextBlock Text="لیست ۱۵ شرکت کارتخوان ایرانی پشتیبانی‌شده:" VerticalAlignment="Center" FontWeight="Bold" />
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding PosProviders}" AutoGenerateColumns="True" IsReadOnly="True" />
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+
+        <!-- Footer Status Bar -->
+        <Border Grid.Row="2" Background="#F1F5F9" CornerRadius="8" Padding="12,8" Margin="0,10,0,0">
             <TextBlock Text="{Binding StatusMessage}" Foreground="#334155" />
         </Border>
     </Grid>
