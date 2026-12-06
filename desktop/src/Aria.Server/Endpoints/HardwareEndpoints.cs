@@ -43,6 +43,8 @@ public static class HardwareEndpoints
 
         // POS Card Terminals
         var terminals = app.MapGroup("/api/pos-terminals").RequireAuthorization();
+        terminals.MapGet("/providers", (Aria.Infrastructure.Hardware.PosDrivers.PosDriverCatalog catalog) =>
+            Results.Ok(catalog.GetAllProviderInfos()));
         terminals.MapGet("/", async (IPosTerminalService svc, CancellationToken ct) => Results.Ok(await svc.GetTerminalsAsync(ct)));
         terminals.MapPost("/", async (UpsertPosTerminalRequest req, ClaimsPrincipal user, IPosTerminalService svc, CancellationToken ct) =>
             Results.Created("/api/pos-terminals", await svc.UpsertTerminalAsync(null, req, user.GetUserId(), ct)))

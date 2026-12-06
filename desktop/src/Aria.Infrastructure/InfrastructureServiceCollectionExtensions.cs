@@ -1,5 +1,6 @@
 using Aria.Application.Abstractions;
 using Aria.Domain.Primitives;
+using Aria.Infrastructure.Hardware.PosDrivers;
 using Aria.Infrastructure.Persistence;
 using Aria.Infrastructure.Security;
 using Aria.Infrastructure.Services;
@@ -57,7 +58,17 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<ITableService, TableService>();
         services.AddScoped<IShiftService, ShiftService>();
         services.AddScoped<IOrderService, OrderService>();
+        var posDriverOptions = new PosDriverOptions();
+        configuration.GetSection("PosDrivers").Bind(posDriverOptions);
+        var posDriverCatalog = new PosDriverCatalog(posDriverOptions);
+        services.AddSingleton(posDriverCatalog);
         services.AddSingleton<IPosTerminalAdapter, MockPosTerminalAdapter>();
+        foreach (var providerDef in PosDriverCatalog.AllProviders)
+        {
+            var captured = providerDef;
+            services.AddSingleton<IPosTerminalAdapter>(sp =>
+                new IranianPspTerminalAdapter(captured, sp.GetRequiredService<PosDriverCatalog>()));
+        }
         services.AddScoped<IPosTerminalService, PosTerminalService>();
         services.AddScoped<IPrintService, PrintService>();
         services.AddScoped<IDevicePairingService, DevicePairingService>();
