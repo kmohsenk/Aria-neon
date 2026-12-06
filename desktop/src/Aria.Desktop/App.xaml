@@ -4,6 +4,9 @@
              StartupUri="MainWindow.xaml">
     <Application.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/AriaTheme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
             <Style TargetType="Window">
                 <Setter Property="FlowDirection" Value="RightToLeft" />
                 <Setter Property="FontFamily" Value="Vazirmatn, Tahoma, Segoe UI" />

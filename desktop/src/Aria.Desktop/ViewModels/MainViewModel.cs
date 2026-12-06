@@ -50,6 +50,13 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _taxRateInput = "10";
     [ObservableProperty] private string _newAdminPassword = string.Empty;
 
+    // Navigation & POS Filters (matching Fresh Green POS UI)
+    [ObservableProperty] private string _activeNavSection = "POS";
+    [ObservableProperty] private string _searchQuery = string.Empty;
+    [ObservableProperty] private long? _selectedCategoryId;
+    [ObservableProperty] private string _selectedOrderType = "DineIn";
+    [ObservableProperty] private string _selectedPaymentMethod = "Cash";
+
     // Live Workspace Data
     [ObservableProperty] private CashShiftDto? _currentShift;
     [ObservableProperty] private DashboardDto? _dashboard;
@@ -63,6 +70,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public ObservableCollection<MenuCategoryDto> Categories { get; } = [];
     public ObservableCollection<MenuItemDto> MenuItems { get; } = [];
+    public ObservableCollection<MenuItemDto> FilteredMenuItems { get; } = [];
     public ObservableCollection<DiningTableDto> Tables { get; } = [];
     public ObservableCollection<OrderDto> ActiveOrders { get; } = [];
     public ObservableCollection<CustomerDto> Customers { get; } = [];
@@ -80,6 +88,42 @@ public sealed partial class MainViewModel : ObservableObject
     public bool ShowPurchasing => Capabilities?.License.EnabledModules.Contains("Purchasing") == true;
     public bool ShowHr => Capabilities?.License.EnabledModules.Contains("HR") == true;
     public bool ShowCloudSync => Capabilities?.License.EnabledModules.Contains("CloudSync") == true;
+
+    partial void OnSearchQueryChanged(string value) => ApplyMenuFilter();
+    partial void OnSelectedCategoryIdChanged(long? value) => ApplyMenuFilter();
+
+    [RelayCommand]
+    public void Navigate(string section) => ActiveNavSection = section;
+
+    [RelayCommand]
+    public void SelectCategory(long? categoryId) => SelectedCategoryId = categoryId;
+
+    [RelayCommand]
+    public void SelectOrderType(string orderType) => SelectedOrderType = orderType;
+
+    [RelayCommand]
+    public void SelectPaymentMethod(string method) => SelectedPaymentMethod = method;
+
+    [RelayCommand]
+    public void SelectActiveOrder(OrderDto? order) => SelectedOrder = order;
+
+    [RelayCommand]
+    public void Logout()
+    {
+        _api.ClearTokens();
+        CurrentUser = null;
+        CurrentScreen = AppScreen.Login;
+        StatusMessage = "از حساب کاربری خارج شدید.";
+    }
+
+    private void ApplyMenuFilter()
+    {
+        var q = SearchQuery.Trim();
+        var filtered = MenuItems.Where(m =>
+            (!SelectedCategoryId.HasValue || m.CategoryId == SelectedCategoryId.Value) &&
+            (string.IsNullOrEmpty(q) || m.Name.Contains(q, StringComparison.OrdinalIgnoreCase))).ToList();
+        ReplaceCollection(FilteredMenuItems, filtered);
+    }
 
     [RelayCommand]
     public async Task InitializeAsync()
@@ -196,6 +240,7 @@ public sealed partial class MainViewModel : ObservableObject
             Dashboard = await _api.GetDashboardAsync();
             ReplaceCollection(Categories, await _api.GetCategoriesAsync());
             ReplaceCollection(MenuItems, await _api.GetMenuItemsAsync());
+            ApplyMenuFilter();
             ReplaceCollection(Tables, await _api.GetTablesAsync());
             ReplaceCollection(ActiveOrders, await _api.GetActiveOrdersAsync());
             ReplaceCollection(Customers, await _api.SearchCustomersAsync());
