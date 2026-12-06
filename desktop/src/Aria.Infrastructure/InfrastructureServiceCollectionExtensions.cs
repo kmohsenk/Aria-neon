@@ -1,0 +1,59 @@
+using Aria.Application.Abstractions;
+using Aria.Domain.Primitives;
+using Aria.Infrastructure.Persistence;
+using Aria.Infrastructure.Security;
+using Aria.Infrastructure.Services;
+using Aria.Licensing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Aria.Infrastructure;
+
+public static class InfrastructureServiceCollectionExtensions
+{
+    // Deterministic dev Ed25519 public key (override in production via License:PublicKeyBase64)
+    public static readonly byte[] DefaultPublicKeyBytes =
+        Convert.FromBase64String("x6m4K3+2a3o4S0J6k3y6p3+2a3o4S0J6k3y6p3+2a3o=");
+
+    public static IServiceCollection AddAriaInfrastructure(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("DefaultConnection")
+            ?? "Host=localhost;Port=5488;Database=aria;Username=aria_app;Password=aria_dev_password";
+
+        services.AddDbContext<AriaDbContext>(opt =>
+            opt.UseNpgsql(connectionString).UseSnakeCaseNamingConvention());
+
+        var jwtOptions = new JwtOptions();
+        configuration.GetSection("Jwt").Bind(jwtOptions);
+        services.AddSingleton(jwtOptions);
+
+        var licenseOptions = new LicenseOptions();
+        configuration.GetSection("License").Bind(licenseOptions);
+        services.AddSingleton(licenseOptions);
+
+        var pubKey = string.IsNullOrWhiteSpace(licenseOptions.PublicKeyBase64)
+            ? DefaultPublicKeyBytes
+            : Convert.FromBase64String(licenseOptions.PublicKeyBase64);
+
+        services.AddMemoryCache();
+        services.AddHttpClient("AriaCloud", c => c.Timeout = TimeSpan.FromSeconds(15));
+
+        services.AddSingleton<IBusinessClock, SystemBusinessClock>();
+        services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
+        services.AddSingleton<ISecretProtector, DpapiSecretProtector>();
+        services.AddSingleton<IHardwareFingerprintProvider, HardwareFingerprintProvider>();
+        services.AddSingleton(new LicenseVerifier(pubKey));
+
+        services.AddScoped<DatabaseSeeder>();
+        services.AddScoped<IAuditLogger, AuditLogger>();
+        services.AddScoped<ILicenseGuard, LicenseGuardService>();
+        services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IUserRoleService, UserRoleService>();
+        services.AddScoped<ISettingsService, SettingsService>();
+
+        return services;
+    }
+}
