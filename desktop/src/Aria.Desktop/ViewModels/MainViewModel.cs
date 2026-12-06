@@ -21,10 +21,12 @@ public enum AppScreen
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly AriaApiClient _api;
+    public ExecutiveDashboardViewModel ExecutiveDashboard { get; }
 
     public MainViewModel(AriaApiClient api)
     {
         _api = api;
+        ExecutiveDashboard = new ExecutiveDashboardViewModel(api);
     }
 
     [ObservableProperty] private AppScreen _currentScreen = AppScreen.Login;
@@ -238,6 +240,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             CurrentShift = await _api.GetCurrentShiftAsync();
             Dashboard = await _api.GetDashboardAsync();
+            await ExecutiveDashboard.LoadAsync();
             ReplaceCollection(Categories, await _api.GetCategoriesAsync());
             ReplaceCollection(MenuItems, await _api.GetMenuItemsAsync());
             ApplyMenuFilter();

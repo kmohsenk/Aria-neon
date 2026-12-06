@@ -105,6 +105,7 @@ public sealed class AriaApiClient(HttpClient http)
     public Task<IReadOnlyList<ExpenseDto>> GetExpensesAsync(CancellationToken ct = default) => GetAsync<IReadOnlyList<ExpenseDto>>("/api/accounting/expenses", ct);
     public Task<VatReportDto> CreateVatReportAsync(CreateVatReportRequest req, CancellationToken ct = default) => PostAsync<VatReportDto>("/api/accounting/vat-reports", req, ct);
     public Task<DashboardDto> GetDashboardAsync(CancellationToken ct = default) => GetAsync<DashboardDto>("/api/reports/dashboard", ct);
+    public Task<ExecutiveDashboardDto> GetExecutiveDashboardAsync(int days = 7, CancellationToken ct = default) => GetAsync<ExecutiveDashboardDto>($"/api/reports/executive-dashboard?days={days}", ct);
     public Task<IReadOnlyList<InventoryItemDto>> GetInventoryItemsAsync(CancellationToken ct = default) => GetAsync<IReadOnlyList<InventoryItemDto>>("/api/inventory/items", ct);
     public Task<IReadOnlyList<SupplierDto>> GetSuppliersAsync(CancellationToken ct = default) => GetAsync<IReadOnlyList<SupplierDto>>("/api/purchasing/suppliers", ct);
     public Task<IReadOnlyList<EmployeeDto>> GetEmployeesAsync(CancellationToken ct = default) => GetAsync<IReadOnlyList<EmployeeDto>>("/api/hr/employees", ct);

@@ -340,6 +340,115 @@ public sealed class AccountingService(
             occTables);
     }
 
+    public async Task<ExecutiveDashboardDto> GetExecutiveDashboardAsync(int days = 7, CancellationToken ct = default)
+    {
+        days = Math.Clamp(days, 1, 90);
+        var toDate = clock.GetCurrentBusinessDate();
+        var fromDate = toDate.AddDays(-(days - 1));
+        var prevFrom = fromDate.AddDays(-days);
+        var prevTo = fromDate.AddDays(-1);
+
+        var orders = await db.Orders.AsNoTracking()
+            .Include(o => o.Items)
+            .Include(o => o.Payments)
+            .Where(o => o.Status == OrderStatus.Settled && o.BusinessDate >= fromDate && o.BusinessDate <= toDate)
+            .ToListAsync(ct);
+
+        var prevNetSales = await db.Orders.AsNoTracking()
+            .Where(o => o.Status == OrderStatus.Settled && o.BusinessDate >= prevFrom && o.BusinessDate <= prevTo)
+            .SumAsync(o => o.TotalAmount, ct);
+
+        var expenses = await db.Expenses.AsNoTracking()
+            .Where(e => e.ExpenseDate >= fromDate && e.ExpenseDate <= toDate)
+            .ToListAsync(ct);
+
+        var returns = await db.SalesReturns.AsNoTracking()
+            .Where(r => r.ReturnDate >= fromDate && r.ReturnDate <= toDate)
+            .ToListAsync(ct);
+
+        var netSales = orders.Sum(o => o.TotalAmount) - returns.Sum(r => r.TotalRefunded);
+        var growthPct = prevNetSales > 0 ? Math.Round((decimal)(netSales - prevNetSales) * 100m / prevNetSales, 1) : 0m;
+        var orderCount = orders.Count;
+        var avgTicket = orderCount > 0 ? netSales / orderCount : 0;
+        var totalExpenses = expenses.Sum(e => e.Amount);
+        var operatingProfit = (orders.Sum(o => o.Subtotal - o.OrderDiscountAmount) - returns.Sum(r => r.SubtotalRefunded)) - totalExpenses;
+        var vatCollected = orders.Sum(o => o.TaxAmount) - returns.Sum(r => r.TaxRefunded);
+        var totalDiscountsAndVoids = orders.Sum(o => o.OrderDiscountAmount + o.ItemDiscountTotal);
+
+        var openOrdersCount = await db.Orders.CountAsync(o => o.Status != OrderStatus.Settled && o.Status != OrderStatus.Cancelled, ct);
+        var occupiedTablesCount = await db.DiningTables.CountAsync(t => t.Status == TableStatus.Occupied, ct);
+
+        // 1. Daily Sales Trend + 7. Revenue vs Expenses
+        var salesByDate = orders.GroupBy(o => o.BusinessDate).ToDictionary(g => g.Key, g => (Total: g.Sum(x => x.TotalAmount), Count: g.Count()));
+        var expByDate = expenses.GroupBy(e => e.ExpenseDate).ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
+        var dailyTrend = new List<ChartPointDto>(days);
+        var revVsExp = new List<RevenueExpensePointDto>(days);
+        for (var d = fromDate; d <= toDate; d = d.AddDays(1))
+        {
+            var jLabel = JalaliDateConverter.FormatJalaliDate(d)[5..]; // MM/DD in Persian digits
+            var s = salesByDate.GetValueOrDefault(d);
+            var ex = expByDate.GetValueOrDefault(d);
+            dailyTrend.Add(new ChartPointDto(jLabel, s.Total, s.Count));
+            revVsExp.Add(new RevenueExpensePointDto(jLabel, s.Total, ex));
+        }
+
+        // 2. Hourly Peak Sales (Tehran hour 0..23)
+        var byHour = orders
+            .GroupBy(o => JalaliDateConverter.ToTehranTime(o.SettledAt ?? o.CreatedAt).Hour)
+            .ToDictionary(g => g.Key, g => (Total: g.Sum(x => x.TotalAmount), Count: g.Count()));
+        var hourlyPeak = Enumerable.Range(0, 24)
+            .Select(h =>
+            {
+                var v = byHour.GetValueOrDefault(h);
+                return new ChartPointDto(PersianNumberNormalizer.ToPersianDigits($"{h:00}:00"), v.Total, v.Count);
+            }).ToList();
+
+        // 3. Payment Method Mix
+        var completedPayments = orders.SelectMany(o => o.Payments).Where(p => p.Status == PaymentStatus.Completed).ToList();
+        var paymentMix = new List<ChartPointDto>
+        {
+            new("نقدی", completedPayments.Where(p => p.Method == PaymentMethod.Cash).Sum(p => p.Amount)),
+            new("کارتخوان (POS)", completedPayments.Where(p => p.Method == PaymentMethod.PosCard).Sum(p => p.Amount)),
+            new("آنلاین", completedPayments.Where(p => p.Method == PaymentMethod.Online).Sum(p => p.Amount)),
+            new("اعتباری / سایر", completedPayments.Where(p => p.Method is PaymentMethod.Credit or PaymentMethod.CardTransfer or PaymentMethod.Wallet or PaymentMethod.GiftCard).Sum(p => p.Amount))
+        }.Where(x => x.Value > 0).ToList();
+
+        // 4. Order Type Mix
+        var orderTypeMix = new List<ChartPointDto>
+        {
+            new("سالن (حضوری)", orders.Where(o => o.OrderType == OrderType.DineIn).Sum(o => o.TotalAmount), orders.Count(o => o.OrderType == OrderType.DineIn)),
+            new("بیرون‌بر", orders.Where(o => o.OrderType == OrderType.Takeaway).Sum(o => o.TotalAmount), orders.Count(o => o.OrderType == OrderType.Takeaway)),
+            new("ارسالی", orders.Where(o => o.OrderType == OrderType.Delivery).Sum(o => o.TotalAmount), orders.Count(o => o.OrderType == OrderType.Delivery))
+        }.Where(x => x.Value > 0 || x.Count > 0).ToList();
+
+        // 5. Top 10 Selling Items
+        var activeLines = orders.SelectMany(o => o.Items).Where(i => i.KitchenStatus != OrderItemKitchenStatus.Voided).ToList();
+        var topItems = activeLines
+            .GroupBy(i => i.ItemNameSnapshot)
+            .Select(g => new ChartPointDto(g.Key, g.Sum(x => x.LineTotal), (int)Math.Round(g.Sum(x => x.Quantity))))
+            .OrderByDescending(x => x.Value)
+            .Take(10)
+            .ToList();
+
+        // 6. Sales by Menu Category
+        var menuCatLookup = await db.MenuItems.AsNoTracking()
+            .Include(m => m.Category)
+            .Select(m => new { m.Id, CatName = m.Category.Name })
+            .ToDictionaryAsync(x => x.Id, x => x.CatName, ct);
+
+        var salesByCat = activeLines
+            .GroupBy(i => menuCatLookup.GetValueOrDefault(i.MenuItemId, "سایر"))
+            .Select(g => new ChartPointDto(g.Key, g.Sum(x => x.LineTotal), (int)Math.Round(g.Sum(x => x.Quantity))))
+            .OrderByDescending(x => x.Value)
+            .ToList();
+
+        return new ExecutiveDashboardDto(
+            days, fromDate, toDate,
+            netSales, growthPct, orderCount, avgTicket, operatingProfit, vatCollected, totalDiscountsAndVoids,
+            openOrdersCount, occupiedTablesCount,
+            dailyTrend, hourlyPeak, paymentMix, orderTypeMix, topItems, salesByCat, revVsExp);
+    }
+
     public async Task<ProfitLossDto> GetProfitLossAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
     {
         var grossSales = await db.Orders.AsNoTracking()

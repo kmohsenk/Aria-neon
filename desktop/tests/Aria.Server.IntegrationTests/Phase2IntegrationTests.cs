@@ -119,6 +119,17 @@ public sealed class Phase2IntegrationTests(AriaServerFactory factory) : IClassFi
         closedShift.CashVariance.Should().Be(0);
         closedShift.ExpectedPosTotal.Should().Be(expectedPos);
         closedShift.PosVariance.Should().Be(0);
+
+        // 9. Executive Analytics Dashboard returns all 7 chart datasets
+        var execDash = await client.GetFromJsonAsync<Aria.Contracts.Business.ExecutiveDashboardDto>("/api/reports/executive-dashboard?days=7");
+        execDash.Should().NotBeNull();
+        execDash!.NetSales.Should().Be(splitOrder.TotalAmount);
+        execDash.DailySalesTrend.Should().HaveCount(7);
+        execDash.HourlyPeakSales.Should().HaveCount(24);
+        execDash.PaymentMethodMix.Should().HaveCountGreaterThanOrEqualTo(2);
+        execDash.TopSellingItems.Should().NotBeEmpty();
+        execDash.SalesByCategory.Should().NotBeEmpty();
+        execDash.RevenueVsExpenses.Should().HaveCount(7);
     }
 
     private static async Task<T> PostAndRead<T>(HttpClient client, string url, object body)

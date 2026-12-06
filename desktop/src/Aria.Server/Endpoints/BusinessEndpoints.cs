@@ -63,9 +63,11 @@ public static class BusinessEndpoints
             Results.Ok(await svc.PayVatReportAsync(id, bankAccountId, u.GetUserId(), ct)))
             .RequireAuthorization(Permissions.Accounting.VatReport);
 
-        // Reports + Excel Export
+        // Reports + Executive Dashboard + Excel Export
         var rep = app.MapGroup("/api/reports").RequireAuthorization(Permissions.Reports.Sales);
         rep.MapGet("/dashboard", async (IAccountingService svc, CancellationToken ct) => Results.Ok(await svc.GetDashboardAsync(ct)));
+        rep.MapGet("/executive-dashboard", async (int? days, IAccountingService svc, CancellationToken ct) =>
+            Results.Ok(await svc.GetExecutiveDashboardAsync(days ?? 7, ct)));
         rep.MapGet("/profit-loss", async (DateOnly from, DateOnly to, IAccountingService svc, CancellationToken ct) =>
             Results.Ok(await svc.GetProfitLossAsync(from, to, ct))).RequireAuthorization(Permissions.Reports.Profit);
         rep.MapGet("/sales/export", async (DateOnly from, DateOnly to, Aria.Infrastructure.Persistence.AriaDbContext db, CancellationToken ct) =>

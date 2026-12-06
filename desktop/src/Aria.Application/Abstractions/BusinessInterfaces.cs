@@ -36,6 +36,7 @@ public interface IAccountingService
     Task<VatReportDto> CreateVatReportAsync(CreateVatReportRequest req, long actorId, CancellationToken ct = default);
     Task<VatReportDto> PayVatReportAsync(long reportId, long? bankAccountId, long actorId, CancellationToken ct = default);
     Task<DashboardDto> GetDashboardAsync(CancellationToken ct = default);
+    Task<ExecutiveDashboardDto> GetExecutiveDashboardAsync(int days = 7, CancellationToken ct = default);
     Task<ProfitLossDto> GetProfitLossAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
 }
 
